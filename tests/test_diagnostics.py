@@ -197,12 +197,28 @@ def test_capture_writes_the_console_and_never_the_user_data(tmp_path):
     )
 
     body = path.read_text()
-    assert "POWERING OFF" in body
+    # Not "POWERING OFF": the header's own prose names that line, so it would pass
+    # with no console at all.
+    assert "UNREACHABLE (8/8)" in body
     assert "job-1" in body
     assert "TUFTVEVSX0tFWV9IRVg" not in body, "user_data must never reach a dump"
     assert '"user_data"' not in body, "not even as an empty key in the JSON"
     # 0600: a console buffer is uncurated output from a box handling research data.
     assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_the_header_does_not_presume_which_branch_powered_off(tmp_path):
+    """2026-09-11 and 2026-12-10 both powered off down the *idle* branch, under a header
+    that told the reader to hunt for an UNREACHABLE line that was never there."""
+    job = RunningJob(id="job-1", heartbeat=NOW - timedelta(minutes=9))
+    body = diagnostics.capture(
+        FakeConn(), tmp_path, inst("w1"), why="SHUTOFF mid-run", job=job
+    ).read_text()
+
+    assert "celery unreachable for N consecutive ticks" in body
+    assert "idle Ns, no containers, no active tasks" in body
+    assert "WORKER CONTAINER REPLACED" in body
+    assert "~17 min" not in body
 
 
 def test_capture_survives_a_nova_that_will_not_answer(tmp_path):
