@@ -92,12 +92,19 @@ def _render(stamp, instance, why, job, details, actions, console) -> str:
             f"job id:         {job.id}",
             f"last heartbeat: {job.heartbeat}",
             "",
-            "The gap between that heartbeat and the poweroff is the diagnosis. ~17 min",
-            "means the worker's idle supervisor powered the VM off after 8 unreachable",
-            "ticks -- it only reaches that branch once `docker ps` has succeeded AND",
-            "shown zero analysis containers, so the run's container was already gone.",
-            "Look below for oom-kill, 'No space left', or a dockerd crash just before",
-            "the first UNREACHABLE line.",
+            "Read the console's POWERING OFF line first -- it names the branch, and",
+            "the branches have opposite causes:",
+            "  'celery unreachable for N consecutive ticks'  celery went deaf (the",
+            "      2026-08-11 wedge); look for oom-kill, 'No space left' or a dockerd",
+            "      crash just before the first UNREACHABLE line.",
+            "  'idle Ns, no containers, no active tasks'  celery answered and said it",
+            "      had nothing. Under a running job that means celery LOST the chain:",
+            "      look above it for 'WORKER CONTAINER REPLACED' (the unit was",
+            "      restarted, e.g. by needrestart after an apt upgrade -- 2026-12-10),",
+            "      a second 'docker events attached' banner (dockerd restarted), and",
+            "      the analysis container's 'die ... exit=' code.",
+            "Both branches only fire with zero analysis containers, so the run's",
+            "container was already gone; the question is what removed it.",
             "",
         ]
     else:
@@ -111,8 +118,10 @@ def _render(stamp, instance, why, job, details, actions, console) -> str:
     out.append("## nova server actions")
     if actions:
         out += [
-            "A guest that ran `systemctl poweroff` leaves NO action here; an API stop",
-            "does. If the only action is 'create', the VM shut itself down.",
+            "A guest that powers itself off still gets a 'stop' here, usually within",
+            "a minute of the console's POWERING OFF line: nova's power-state sync",
+            "recording the shutdown, not a person or an API caller. Only a 'stop'",
+            "BEFORE that line, or with no such line at all, came from outside the VM.",
             "",
         ]
         for a in actions:
